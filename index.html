@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이어쓰기 방</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#2d3142}
+body{font:15px/1.5 system-ui,sans-serif;color:#3a3d4d}
+main{height:100%;width:100%;display:flex;flex-direction:column;background:#e9e9f3}
+[hidden]{display:none!important}
+header{position:relative;height:104px;flex:none;overflow:hidden;background:linear-gradient(#9fd8f0 0 45%,#8cc665 45% 70%,#c9b073 70%)}
+h1{position:absolute;left:10px;bottom:6px;margin:0;font-size:17px;color:#fff;text-shadow:0 1px 3px #000}
+#people{position:absolute;right:8px;top:8px;background:#000a;color:#ffe27a;border-radius:20px;padding:3px 12px;font-size:13px;font-weight:700}
+nav{display:flex;gap:4px;padding:6px 6px 0;background:#56607a;flex:none}
+nav button{flex:1;border:0;border-radius:10px 10px 0 0;padding:7px;background:#f4f4f8;color:#555b70;font-weight:700}
+nav button[aria-selected=true]{background:#6f9be0;color:#fff}
+.bars{flex:none;display:flex;gap:10px;background:#3b4258;padding:6px 10px;color:#fff;font-size:12px;font-weight:700}
+.bars div{flex:1;text-align:center;border-radius:8px;background:linear-gradient(#a5de5a,#5ca52c);text-shadow:0 1px 2px #0008}
+.bars div+div{background:linear-gradient(#69d2f0,#2a8fc4)}
+#view{flex:1;overflow-y:auto;padding:10px;min-height:0}
+#story,#roster{display:flex;flex-direction:column;gap:8px}
+.msg{display:flex;gap:8px;align-items:flex-start}
+.msg.me{flex-direction:row-reverse}
+.who{flex:none;max-width:6.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:6px;color:#e0788f;font-weight:700;font-size:14px}
+.me .who{color:#4f7fd0}
+.bubble{background:#fff;border-radius:8px;padding:6px 12px;box-shadow:0 1px 2px #0002;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.me .bubble{background:#a9c4f2}
+.note{background:#f8d3dc;border-radius:8px;padding:7px 12px;font-size:14px;overflow-wrap:anywhere}
+.note b{color:#c2456a;margin-right:6px}
+.person{background:#fff;border-radius:8px;padding:8px 12px;overflow-wrap:anywhere}
+#start p{margin:0 0 10px}
+.genres{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:2px solid #a9adc0;border-radius:22px;background:linear-gradient(#fff,#dcdde8);padding:8px 14px;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+#bar{flex:none;padding:6px 8px;background:#d9daea}
+#turn{margin:0 0 4px;font-size:13px;font-weight:700;color:#4f67b0;text-align:center}
+#form{display:flex;gap:6px;align-items:center}
+#storybar{display:contents}
+#stage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+#card{position:absolute;right:8px;bottom:6px;width:min(360px,calc(100% - 16px));font:13px/1.55 Georgia,'Nanum Myeongjo',serif;color:#2a1a14;filter:drop-shadow(0 6px 10px #0005)}
+#fold{display:block;position:relative;z-index:1;margin:0 0 -3px 22px;min-width:130px;max-width:70%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:0;border-radius:0;background:#e7cfa4;box-shadow:inset 0 0 0 2px #6e2b2b;clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%);padding:5px 26px 5px 14px;text-align:left;font-size:14px}
+#fold.new::after{content:" •";color:#b32626}
+#paper{position:relative;margin-left:12px;background:linear-gradient(#ecdcb4 0 6px,#bd8671 6px 12px,#ebd7ac 12px calc(100% - 12px),#bd8671 calc(100% - 12px) calc(100% - 6px),#ecdcb4 0);border:2px solid #6e2b2b;padding:15px 8px 15px 14px}
+#paper::before{content:"";position:absolute;left:-11px;top:-8px;bottom:-8px;width:13px;border:2px solid #6e2b2b;border-radius:7px;background:#eddcb2;box-shadow:inset 0 10px #86383a,inset 0 -10px #86383a}
+#talk{height:120px;overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:#a82a2a #c9a58a}
+#card.tall #talk{height:260px;max-height:40vh}
+#talk div{overflow-wrap:anywhere}
+#talk b{color:#86383a;margin-right:6px}
+#chatform{display:flex;gap:6px;align-items:center;margin:0 34px 0 26px;padding:6px 8px;background:#e7cfa4;border:2px solid #6e2b2b;border-top:0}
+#chatform input{flex:1;min-width:0;border:0;border-bottom:2px solid #6e2b2b;border-radius:0;background:transparent;padding:2px 4px;color:#2a1a14}
+#chatform button{border:0;background:none;padding:0 4px;color:#86383a;font-weight:700}
+#hist{position:absolute;right:4px;bottom:-2px;width:26px;height:34px;border:0;border-radius:0;padding:0 0 6px;background:#86383a;color:#fff;clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%)}
+#card.folded #paper,#card.folded #chatform,#card.folded #hist{display:none}
+#card.folded{width:auto}
+#view{padding-bottom:250px}
+#stage.folded #view{padding-bottom:48px}
+@media(min-width:760px){#view,#stage.folded #view{padding:10px 380px 10px 10px}}
+textarea,input{border:2px solid #b9bccd;border-radius:18px;background:#fff;padding:7px 12px}
+textarea{flex:1;min-width:0;resize:none}
+#custom{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+button.main{background:linear-gradient(#8db4f0,#5585d6);border-color:#4770b8;color:#fff}
+.dock{flex:none;display:flex;gap:6px;justify-content:center;min-height:56px;padding:8px;background:linear-gradient(#b98a5a,#8a5e38);border-top:3px solid #6b4527}
+.dock button{font-size:13px;background:linear-gradient(#fff3d6,#e8c98f);border-color:#6b4527;color:#5a3718}
+#modal{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px}
+#modal form{flex:none;background:#f4f4f8;border:3px solid #6f9be0;border-radius:16px;padding:18px;width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px}
+
+/* parchment theme */
+html,body{background:#4a3a32}
+body{font-family:Georgia,'Nanum Myeongjo',serif;color:#2a1a14}
+main{background:#d9c094}
+header{height:74px;background:#5a4034;border-bottom:4px solid #6e2b2b}
+h1{left:12px;bottom:14px;background:#e7cfa4;color:#2a1a14;text-shadow:none;padding:6px 34px 6px 16px;clip-path:polygon(0 0,90% 0,100% 50%,90% 100%,0 100%)}
+#people{background:#86383a;color:#fff;border-radius:2px;top:22px;right:12px}
+nav{background:#5a4034;gap:6px;padding:8px 10px 0}
+nav button{border:2px solid #6e2b2b;border-bottom:0;border-radius:4px 4px 0 0;background:#c9ab7c;color:#4a2a1c}
+nav button[aria-selected=true]{background:#86383a;color:#fff}
+.bars{background:#d9c094;border-top:2px solid #6e2b2b;color:#6e2b2b;text-shadow:none}
+.bars div,.bars div+div{background:none;text-shadow:none;border-radius:0;border-bottom:2px solid #bd8671}
+#view{margin:4px 10px;border:2px solid #6e2b2b;background:linear-gradient(#ecdcb4 0 5px,#bd8671 5px 11px,#ebd7ac 11px calc(100% - 11px),#bd8671 calc(100% - 11px) calc(100% - 5px),#ecdcb4 0);padding-top:20px;scrollbar-width:thin;scrollbar-color:#a82a2a #c9a58a}
+.who,.me .who{color:#86383a}
+.bubble,.me .bubble,.person{background:#f4e7c6;border:1px solid #6e2b2b;border-radius:2px;box-shadow:none}
+.me .bubble{background:#e0c08f}
+.note{background:none;border:0;border-bottom:2px solid #86383a;border-radius:0;text-align:center}
+.note b{color:#86383a}
+#bar{background:#e7cfa4;border:2px solid #6e2b2b;margin:2px 10px 6px}
+#turn{color:#86383a}
+#form textarea,#modal input,#custom textarea{background:#f4e7c6;border:0;border-bottom:2px solid #6e2b2b;border-radius:0;color:#2a1a14}
+button.main,.genres button{background:#86383a;border:2px solid #5c1f21;border-radius:3px;color:#fff}
+.dock{background:#5a4034;border-top:4px solid #6e2b2b}
+.dock button{background:#e7cfa4;border:2px solid #6e2b2b;border-radius:2px 2px 10px 10px;color:#4a2a1c}
+#modal form{background:#ebd7ac;border:4px double #6e2b2b;border-radius:4px}
+@media(min-width:760px){#view,#stage.folded #view{padding-right:380px}}
+/* 이야기는 책, 채팅은 말풍선 */
+#view,#stage.folded #view{padding:26px max(24px,6%) 280px}
+#stage.folded #view{padding-bottom:60px}
+#story{gap:14px;font-size:18px;line-height:2}
+#story .note{font-size:18px;max-width:none;align-self:stretch;background:none;border:0;border-radius:0;padding:0;text-align:left}
+#story .note b{display:block;text-align:center;font-size:14px;letter-spacing:.3em}
+#story .note:first-child{border-bottom:2px solid #bd8671;padding-bottom:12px}
+#story .msg{display:block;text-indent:1em;overflow-wrap:anywhere}
+#story .msg .bubble{display:inline;background:none;border:0;padding:0;border-radius:0;white-space:pre-wrap}
+#story .msg .who{display:inline;float:right;text-indent:0;margin-left:12px;padding:0;font-size:12px;font-style:italic;font-weight:400;color:#86383a;order:2}
+#story .msg .who::before{content:"— "}
+#talk .msg{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex:none}
+#talk .msg.me{align-items:flex-end}
+#talk .msg.me .who{display:none}
+#talk .who{padding:0 8px;font-size:11px}
+#talk .msg .bubble{max-width:85%;border:1px solid #6e2b2b;border-radius:4px 14px 14px 14px;background:#fff8e6;padding:4px 11px;box-shadow:none}
+#talk .msg.me .bubble{background:#86383a;color:#fff;border-radius:14px 4px 14px 14px}
+#card #talk{height:150px;gap:6px}
+#card.tall #talk{height:280px;max-height:40vh}
+#story .msg{display:flex;align-items:baseline;justify-content:flex-start;gap:10px;text-indent:0}
+#story .msg.me{flex-direction:row-reverse}
+#story .msg .who,#story .msg.me .who{order:0;display:block;float:none;margin:0;font-style:normal;font-weight:700;font-size:14px;flex:none}
+#story .msg .who::before{content:none}
+#story .msg .bubble{display:block;max-width:75%;min-width:0}
+#card #talk{gap:4px}
+#talk .msg{flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:6px}
+#talk .msg.me{justify-content:flex-end;align-items:flex-start}
+#talk .msg .who{padding:5px 0 0;max-width:6em;flex:none}
+#talk .msg .bubble{max-width:75%}
+#msg{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);min-height:0;background:#2a1a14;color:#fff;border-radius:8px;padding:8px 14px;font-size:14px;pointer-events:none}
+#msg:empty{display:none}
+#past details{background:#f4e7c6;border:1px solid #6e2b2b;border-radius:4px;padding:10px 14px;margin-bottom:8px;overflow-wrap:anywhere}
+#past summary{cursor:pointer;font-weight:700}
+#past p{margin:8px 0 0;white-space:pre-wrap}
+#past b{color:#86383a;margin-right:8px}
+nav button{white-space:nowrap;padding-left:2px;padding-right:2px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>이어쓰기 방</h1><div id="people" hidden></div></header>
+<nav>
+<button type="button" data-tab="story" aria-selected="true">이야기</button>
+<button type="button" data-tab="roster" aria-selected="false">참여자</button>
+<button type="button" data-tab="new" aria-selected="false">새 이야기</button>
+<button type="button" data-tab="past" aria-selected="false">지난 이야기</button>
+</nav>
+<div class="bars"><div id="count">참여 0명</div><div id="len">이야기 0마디</div></div>
+<div id="stage">
+<div id="view">
+<div id="msg" role="status">불러오는 중…</div>
+<div id="story" aria-live="polite"></div>
+<div id="roster" hidden></div>
+<div id="past" hidden></div>
+<div id="new" hidden><p id="wait">지금 이야기를 끝내면 새로 시작할 수 있어요.</p>
+<div id="start"><p>장르를 고르면 모두의 화면이 바뀌어요.</p><div class="genres" id="genres"></div>
+<form id="custom" hidden><textarea id="mine" rows="3" maxlength="300" placeholder="첫 문장을 직접 써 주세요" aria-label="첫 문장" required></textarea><button class="main">이 문장으로 시작</button></form></div></div>
+</div>
+<section id="card" aria-label="채팅">
+<button type="button" id="fold" aria-expanded="true">채팅 ▾</button>
+<div id="paper"><div id="talk" aria-live="polite"></div></div>
+<form id="chatform"><input id="say" maxlength="300" placeholder="친구에게 할 말" aria-label="채팅 입력" autocomplete="off"><button class="main">보내기</button></form>
+<button type="button" id="hist" aria-label="지난 대화 크게 보기" aria-pressed="false">H</button>
+</section>
+</div>
+<div id="bar">
+<div id="storybar">
+<p id="turn" aria-live="polite" hidden></p>
+<form id="form" hidden>
+<textarea id="text" rows="1" maxlength="300" placeholder="다음 이야기" aria-label="다음 이야기"></textarea>
+<button class="main" id="send">보내기</button>
+</form>
+</div>
+</div>
+<div class="dock">
+<button type="button" id="rename" hidden>닉네임 바꾸기</button>
+<button type="button" id="end" hidden>이야기 끝내기</button>
+</div>
+<div id="modal" hidden><form id="nickform"><b>닉네임을 정해 주세요</b>
+<input id="name" maxlength="12" placeholder="닉네임" aria-label="닉네임" required>
+<button class="main">확인</button></form></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+const openers={
+"로맨스":["첫눈 오는 날, 서윤이 도서관에서 빌린 책을 펼치자 쪽지 하나가 툭 떨어졌다.","헤어진 지 1년 만에, 그 사람이 내 우산 속으로 뛰어 들어왔다.","매일 같은 버스에 타던 그 애가 오늘은 내 이름을 불렀다."],
+"미스터리":["밤 11시 59분, 편의점 알바생 지우가 시계를 봤는데 초침이 거꾸로 가기 시작했다.","현관 앞에 내 글씨로 쓴 편지가 놓여 있었다. 쓴 기억은 없었다.","13층 건물의 엘리베이터에 14층 버튼이 생겼다."],
+"학교":["기말고사 날, 시험지를 뒤집었더니 문제는 하나뿐이었다.","급식 메뉴판에 적힌 오늘의 반찬은 내 이름이었다.","전학생이 교실에 들어오자 담임 선생님이 먼저 인사를 꾸벅했다."],
+"판타지":["아침에 일어나 보니 베개 밑에 작은 용이 코를 골며 자고 있었다.","마을의 우물이 갑자기 말을 걸기 시작했다.","할머니가 물려준 지도에서 오늘 새로운 섬이 솟아올랐다."]};
+const $=i=>document.getElementById(i);
+let db=null,state=null,lines=[],ready=false;
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let nick="",saved={},asked=false,players=null,joining=false,pid="",turnPid="";
+try{saved=JSON.parse(localStorage.getItem("nick2"))||{}}catch(e){}
+const active=()=>state&&!state.done?state.id:"";
+try{pid=localStorage.getItem("pid")||""}catch(e){}
+if(!pid){pid=rid();try{localStorage.setItem("pid",pid)}catch(e){}}
+function keep(){try{localStorage.setItem("nick2",JSON.stringify({nick,story:active()}))}catch(e){}}
+function ask(){$("name").value=nick||saved.nick||"";$("modal").hidden=false;$("name").focus()}
+function enter(){if(asked)return;asked=true;if(saved.nick&&active()&&saved.story===active())nick=saved.nick;else ask()}
+function bubble(name,text,me){const d=document.createElement("div");d.className="msg"+(me?" me":"");d.dataset.i=Array.from(name)[0]||"?";
+const w=document.createElement("span");w.className="who";w.textContent=name;
+const t=document.createElement("div");t.className="bubble";t.textContent=text;d.append(w,t);return d}
+function note(tag,text){const d=document.createElement("div");d.className="note";const b=document.createElement("b");b.textContent=tag;d.append(b,document.createTextNode(text));return d}
+function tab(id){document.querySelectorAll("nav button").forEach(b=>{const on=b.dataset.tab===id;b.setAttribute("aria-selected",on);$(b.dataset.tab).hidden=!on});
+ $("card").hidden=id!=="story";$("view").style.paddingBottom=$("view").style.paddingRight=id==="story"?"":"10px"}
+$("fold").onclick=()=>{const f=$("card").classList.toggle("folded");$("stage").classList.toggle("folded",f);$("fold").textContent=f?"채팅 ▴":"채팅 ▾";$("fold").setAttribute("aria-expanded",!f);if(!f){$("fold").classList.remove("new");$("talk").scrollTop=$("talk").scrollHeight}};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+if(matchMedia("(max-width:759px)").matches)$("fold").click();
+let sending=false,stories=[],shown="",opened=false,host=false,sample=null,making=false,talk=[],seen=-1;
+function renderTalk(){
+ const box=$("talk");box.textContent="";
+ talk.sort((a,b)=>a.t-b.t).slice(-100).forEach(m=>box.append(bubble(m.name,m.text,m.pid===pid)));
+ if(!talk.length)box.textContent="아직 채팅이 없어요. 먼저 말을 걸어 보세요.";
+ box.scrollTop=box.scrollHeight;
+ if($("card").classList.contains("folded")&&seen>=0&&talk.length>seen)$("fold").classList.add("new");
+ seen=talk.length;
+}
+function archive(s){
+ const d={opener:s.opener,t:parseInt(s.id.slice(0,-5),36)};
+ if(db)db.doc("stories/"+s.id).set(d).catch(fail);else{stories=stories.filter(x=>x.id!==s.id).concat({id:s.id,...d});renderPast()}
+}
+function renderPast(){
+ const box=$("past"),open=new Set([...box.querySelectorAll("details[open]")].map(d=>d.dataset.id));
+ box.textContent="";
+ const all=new Map(stories.map(s=>[s.id,s]));
+ lines.forEach(l=>{if(!all.has(l.s))all.set(l.s,{id:l.s,t:l.t})});
+ if(state&&state.done&&!all.get(state.id)?.opener)all.set(state.id,{id:state.id,opener:state.opener,t:parseInt(state.id.slice(0,-5),36)});
+ all.delete(active());
+ [...all.values()].sort((a,b)=>b.t-a.t).forEach(s=>{
+  const d=document.createElement("details"),m=document.createElement("summary");d.dataset.id=s.id;d.open=open.has(s.id);
+  m.textContent=new Date(s.t).toLocaleDateString("ko-KR")+" · "+(s.opener||"(첫 문장 기록 없음)").slice(0,30);d.append(m);
+  if(s.opener){const o=document.createElement("p");o.textContent=s.opener;d.append(o)}
+  lines.filter(l=>l.s===s.id).sort((a,b)=>a.t-b.t).forEach(l=>{const p=document.createElement("p"),n=document.createElement("b");n.textContent=l.name;p.append(n,document.createTextNode(l.text));d.append(p)});
+  box.append(d);
+ });
+ if(!all.size)box.textContent="아직 지난 이야기가 없어요.";
+}
+function render(){
+ renderPast();
+ const box=$("story");box.textContent="";
+ $("start").hidden=!ready||!!active();
+ $("wait").hidden=!active();
+ if(ready)enter();
+ $("form").hidden=!active();
+ $("end").hidden=!active()||!host;
+ $("rename").hidden=!ready||!!active();
+ turns();join();
+ if(!state){if(ready){if(!db)$("msg").textContent="지금은 공유 저장이 안 돼요. 새로고침하면 사라져요.";else $("msg").textContent="";if(!opened){opened=true;tab("new")}}return}
+ box.append(note("시작",state.opener));
+ lines.filter(l=>l.s===state.id).sort((a,b)=>a.t-b.t).forEach(l=>box.append(bubble(l.name,l.text,l.pid===pid)));
+ if(state.done)box.append(note("끝","닉네임을 바꾸거나 새 이야기를 골라 보세요."));
+ if(nick&&active())keep();
+ const key=state.id+":"+box.childElementCount;
+ if(key!==shown){shown=key;$("view").scrollTop=$("view").scrollHeight}
+}
+async function join(){
+ if(!db||!players||!nick||!active()||joining)return;
+ const me=players.find(p=>p.id===pid);
+ if(me&&me.s===state.id&&me.name===nick)return;
+ joining=true;let ok=false;
+ try{await db.doc("players/"+pid).set({s:state.id,name:nick,t:me&&me.s===state.id?me.t:Date.now()});ok=true}catch(e){fail()}
+ joining=false;if(ok)join();
+}
+function turns(){
+ const on=!!(db&&active());
+ const order=on&&players?players.filter(p=>p.s===state.id).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
+ $("people").hidden=!order.length;
+ $("people").textContent=""+order.length+"명";
+ $("count").textContent="참여 "+order.length+"명";
+ $("len").textContent="이야기 "+lines.filter(l=>l.s===state?.id).length+"마디";
+ $("roster").textContent="";
+ order.forEach(p=>{const d=document.createElement("div");d.className="person";d.textContent=p.name+(p.id===pid?" (나)":"");$("roster").append(d)});
+ if(!order.length)$("roster").textContent="아직 참여자가 없어요.";
+ const mine=lines.filter(l=>l.s===state?.id).sort((a,b)=>a.t-b.t);
+ const i=order.findIndex(p=>p.id===mine.at(-1)?.pid);
+ const cur=order.length?order[(i+1)%order.length]:null;
+ turnPid=cur?cur.id:"";
+ $("turn").hidden=!cur;
+ if(cur)$("turn").textContent=cur.id===pid?"내 차례예요!":"지금은 "+cur.name+" 님 차례";
+ $("send").disabled=on&&turnPid!==pid;
+}
+function fail(){$("msg").textContent="보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."}
+async function start(opener){
+ if(!ready||active())return false;
+ const s={id:rid(),opener};
+ try{if(db){await db.doc("game/state").set(s);$("msg").textContent=""}else{state=s;render()}archive(s);tab("story");return true}catch(e){fail();return false}
+}
+function genre(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;$("genres").append(b)}
+for(const [g,list] of Object.entries(openers))genre(g,()=>start(list[Math.random()*list.length|0]));
+genre("기타 직접 짓기",()=>{$("custom").hidden=false;$("mine").focus()});
+$("custom").onsubmit=async e=>{e.preventDefault();const v=$("mine").value.trim();if(v&&await start(v)){$("mine").value="";$("custom").hidden=true}};
+$("nickform").onsubmit=e=>{e.preventDefault();const v=$("name").value.trim();if(!v)return;nick=v;keep();$("modal").hidden=true;render()};
+$("rename").onclick=ask;
+$("end").onclick=async()=>{
+ const b=$("end");
+ if(!host)return;
+ if(!b.dataset.armed){b.dataset.armed=1;b.textContent="한 번 더 누르면 끝나요";setTimeout(()=>{delete b.dataset.armed;b.textContent="이야기 끝내기"},3000);return}
+ delete b.dataset.armed;b.textContent="이야기 끝내기";
+ const s={...state,done:true};
+ archive(s);
+ try{if(db)await db.doc("game/state").set(s);else{state=s;render()}}catch(e){fail()}
+};
+$("text").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("form").requestSubmit()}};
+$("hist").onclick=()=>{$("hist").setAttribute("aria-pressed",$("card").classList.toggle("tall"));$("talk").scrollTop=$("talk").scrollHeight};
+$("say").onkeydown=e=>{if(e.key==="Enter"&&e.isComposing)e.preventDefault()};
+$("chatform").onsubmit=async e=>{
+ e.preventDefault();
+ const text=$("say").value.trim();
+ if(!nick)return ask();
+ if(!text||!ready)return;
+ $("say").value="";
+ const m={pid,name:nick,text,t:Date.now()};
+ try{if(db)await db.doc("chat/"+rid()).set(m);else{talk.push(m);renderTalk()}}catch(err){$("say").value=text;fail()}
+};
+$("form").onsubmit=async e=>{
+ e.preventDefault();
+ const text=$("text").value.trim(),name=nick||"익명";
+ if(!nick)return ask();
+ if(sending||!text||!active()||(db&&turnPid!==pid))return;
+ sending=true;
+ const l={s:state.id,pid,name,text,t:Date.now()};
+ $("send").disabled=true;
+ try{if(db)await db.doc("lines/"+rid()).set(l);else{lines.push(l);render()}$("text").value="";if(db)$("msg").textContent=""}catch(err){fail()}
+ sending=false;turns();
+};
+function local(){db=null;ready=true;host=true;$("msg").textContent="지금은 공유 저장이 안 돼요. 이 기기에서 돌아가며 쓸 수 있고, 새로고침하면 사라져요.";render()}
+const q=new URLSearchParams(location.hash.slice(1)),SECRET=q.get("s")||"",HOSTHASH="03da0b63f53a5a0f9d0607cb5ae518481c5ff19bff331ddbae36d65417e0c6ad";
+let ROOM="";
+const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)));
+const hex=u=>[...u].map(x=>x.toString(16).padStart(2,"0")).join("");
+const str=v=>typeof v==="string";
+const valid={state:d=>str(d.id)&&str(d.opener),lines:d=>str(d.s)&&str(d.name)&&str(d.text)&&+d.t>0,chat:d=>str(d.name)&&str(d.text)&&+d.t>0,players:d=>str(d.s)&&str(d.name)&&+d.t>0,stories:d=>str(d.opener)&&+d.t>0};
+ const KEY=sha("key:"+SECRET).then(k=>crypto.subtle.importKey("raw",k,"AES-GCM",false,["encrypt","decrypt"]));
+const enc=new TextEncoder(),dec=new TextDecoder();
+async function seal(path,v){const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(path)},await KEY,enc.encode(JSON.stringify(v))));return btoa(String.fromCharCode(...iv,...c))}
+async function unseal(path,s){const u=Uint8Array.from(atob(s),x=>x.charCodeAt(0));return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12),additionalData:enc.encode(path)},await KEY,u.slice(12))))}
+function connect(){
+ let queue=Promise.resolve();
+ const store=new Map(),subs=new Map();let loaded=false;
+ const client=mqtt.connect("wss://broker.emqx.io:8084/mqtt");
+ const snap=p=>p.includes("/")?{exists:store.has(p),data:()=>store.get(p)}:{docs:[...store].filter(([k])=>k.startsWith(p+"/")).map(([k,v])=>({id:k.slice(p.length+1),data:()=>v}))};
+ const emit=p=>{if(loaded&&subs.has(p))subs.get(p)(snap(p))};
+ client.on("connect",()=>{$("msg").textContent=loaded?"":"연결 중…";client.subscribe(ROOM+"#",{qos:1},()=>setTimeout(()=>{loaded=true;$("msg").textContent="";subs.forEach((f,p)=>emit(p))},1500))});
+ client.on("offline",()=>{$("msg").textContent="연결이 끊겼어요. 다시 연결하는 중…"});
+ client.on("message",(topic,payload)=>{queue=queue.then(async()=>{
+  const path=topic.slice(ROOM.length),col=path.split("/")[0];let d;
+  try{d=await unseal(path,payload.toString())}catch(e){return}
+  if(!d||!valid[path==="game/state"?"state":col]?.(d))return;
+  store.set(path,d);emit(path);emit(col);
+ }).catch(()=>{})});
+ const ref=p=>({onSnapshot:f=>{subs.set(p,f);emit(p)},set:async v=>{const body=await seal(p,v);return new Promise((ok,no)=>{if(!client.connected)return no(new Error("offline"));client.publish(ROOM+p,body,{qos:1,retain:true},e=>{if(e)return no(e);store.set(p,v);emit(p);emit(p.split("/")[0]);ok()})})}});
+ return {doc:ref,collection:ref};
+}
+async function boot(){
+ if(!SECRET){$("msg").textContent="초대 링크 전체를 복사해서 들어와 주세요.";return}
+ ROOM="iesseugi/"+hex(await sha("room:"+SECRET)).slice(0,24)+"/";
+ host=hex(await sha(q.get("h")||""))===HOSTHASH;
+ if(!window.mqtt){$("msg").textContent="연결 도구를 불러오지 못했어요. 새로고침해 주세요.";return}
+ db=connect();
+ const err=()=>{};
+ db.doc("game/state").onSnapshot(s=>{ready=true;state=s.exists?s.data():null;render()},err);
+ db.collection("players").onSnapshot(q=>{players=q.docs.map(d=>({id:d.id,...d.data()}));render()},err);
+ db.collection("chat").onSnapshot(q=>{talk=q.docs.map(d=>d.data());renderTalk()},err);
+ db.collection("stories").onSnapshot(q=>{stories=q.docs.map(d=>({id:d.id,...d.data()}));renderPast()},err);
+ db.collection("lines").onSnapshot(q=>{lines=q.docs.map(d=>d.data());render()},err);
+}
+boot();
+</script>
+</body>
+</html>
