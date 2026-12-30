@@ -249,16 +249,17 @@ function render(){
  if(key!==shown){shown=key;$("view").scrollTop=$("view").scrollHeight}
 }
 async function join(){
- if(!db||!players||!nick||!active()||joining)return;
+ if(!db||!ready||!players||!nick||joining)return;
+ const sid=state?.id||"";
  const me=players.find(p=>p.id===pid);
- if(me&&me.s===state.id&&me.name===nick)return;
+ if(me&&me.s===sid&&me.name===nick)return;
  joining=true;let ok=false;
- try{await db.doc("players/"+pid).set({s:state.id,name:nick,t:me&&me.s===state.id?me.t:Date.now()});ok=true}catch(e){fail()}
+ try{await db.doc("players/"+pid).set({s:sid,name:nick,t:me&&me.s===sid?me.t:Date.now()});ok=true}catch(e){fail()}
  joining=false;if(ok)join();
 }
 function turns(){
  const on=!!(db&&active());
- const order=on&&players?players.filter(p=>p.s===state.id).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
+ const order=db&&players?players.filter(p=>p.s===(state?.id||"")).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
  $("people").hidden=!order.length;
  $("people").textContent=""+order.length+"명";
  $("count").textContent="참여 "+order.length+"명";
@@ -268,7 +269,7 @@ function turns(){
  if(!order.length)$("roster").textContent="아직 참여자가 없어요.";
  const mine=lines.filter(l=>l.s===state?.id).sort((a,b)=>a.t-b.t);
  const i=order.findIndex(p=>p.id===mine.at(-1)?.pid);
- const cur=order.length?order[(i+1)%order.length]:null;
+ const cur=on&&order.length?order[(i+1)%order.length]:null;
  turnPid=cur?cur.id:"";
  $("turn").hidden=!cur;
  if(cur)$("turn").textContent=cur.id===pid?"내 차례예요!":"지금은 "+cur.name+" 님 차례";
