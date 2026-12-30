@@ -95,6 +95,7 @@ button.main,.genres button{background:#86383a;border:2px solid #5c1f21;border-ra
 /* 이야기는 책, 채팅은 말풍선 */
 #view,#stage.folded #view{padding:26px max(24px,6%) 280px}
 #stage.folded #view{padding-bottom:60px}
+@media(min-width:760px){#view{padding:26px 380px 26px max(24px,4%)}#stage.folded #view{padding:26px max(24px,6%) 60px}}
 #story{gap:14px;font-size:18px;line-height:2}
 #story .note{font-size:18px;max-width:none;align-self:stretch;background:none;border:0;border-radius:0;padding:0;text-align:left}
 #story .note b{display:block;text-align:center;font-size:14px;letter-spacing:.3em}
@@ -242,6 +243,7 @@ function render(){
  $("end").hidden=!active()||!host;
  $("rename").hidden=!ready||!!active();
  turns();join();
+ if(active()&&active()!==lastActive){lastActive=active();tab("story")}
  if(!state){if(ready){if(!db)$("msg").textContent="지금은 공유 저장이 안 돼요. 새로고침하면 사라져요.";else $("msg").textContent="";if(!opened){opened=true;tab("new")}}return}
  box.append(note("시작",state.opener));
  lines.filter(l=>l.s===state.id).sort((a,b)=>a.t-b.t).forEach(l=>box.append(bubble(l.name,l.text,(l.uid||l.pid)===uid)));
@@ -272,7 +274,9 @@ async function join(){
  joining=false;if(ok)join();
 }
 const TURN=60000;
-let turnKey="",turnStart=0,giving=false,missing=0;
+let lastActive="";
+let turnKey="",turnStart=0,giving=false,missing=0,turnDoc=null;
+const curTurn=()=>state&&turnDoc&&turnDoc.s===state.id?turnDoc:null;
 const order_=()=>db&&players?players.filter(online).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
 function after(order,base){
  if(!base)return order[0];
@@ -281,7 +285,7 @@ function after(order,base){
 async function give(to){
  if(giving||!to||!active())return;
  giving=true;
- try{await db.doc("game/state").set({...state,turn:{pid:to.id,name:to.name,t:to.t,at:Date.now(),k:(state.turn?.k||0)+1}})}catch(e){fail()}
+ try{await db.doc("game/turn").set({s:state.id,pid:to.id,name:to.name,t:to.t,at:Date.now(),k:(curTurn()?.k||0)+1})}catch(e){fail()}
  giving=false;
 }
 function turns(){
@@ -293,7 +297,7 @@ function turns(){
  $("roster").textContent="";
  order.forEach(p=>{const d=document.createElement("div");d.className="person";d.textContent=p.name+(p.id===pid?" (나)":"");$("roster").append(d)});
  if(!order.length)$("roster").textContent="아직 참여자가 없어요.";
- const turn=on?state.turn:null;
+ const turn=on?curTurn():null;
  turnPid=turn?turn.pid:"";
  $("turn").hidden=!turn;
  $("send").disabled=!!db&&turnPid!==pid;
@@ -316,7 +320,9 @@ function turns(){
  }else if(ready_&&order[0].id===pid)give(order[0]);
 }
 setInterval(()=>{if(db&&players&&active())turns()},1000);
-function fail(){$("msg").textContent="보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."}
+let toastTimer;
+function toast(t){$("msg").textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$("msg").textContent=""},4000)}
+function fail(){toast("보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.")}
 async function start(opener){
  if(!ready||active())return false;
  const s={id:rid(),opener};
@@ -326,12 +332,15 @@ function genre(label,fn){const b=document.createElement("button");b.type="button
 for(const [g,list] of Object.entries(openers))genre(g,()=>start(list[Math.random()*list.length|0]));
 genre("기타 직접 짓기",()=>{$("custom").hidden=false;$("mine").focus()});
 $("custom").onsubmit=async e=>{e.preventDefault();const v=$("mine").value.trim();if(v&&await start(v)){$("mine").value="";$("custom").hidden=true}};
-$("nickform").onsubmit=e=>{e.preventDefault();const v=$("name").value.trim();if(!v)return;nick=v;keep();$("modal").hidden=true;render()};
+$("nickform").onsubmit=e=>{e.preventDefault();const v=$("name").value.trim();if(!v)return;
+ if(db&&players?.some(p=>p.id!==pid&&p.name===v&&online(p)))return toast("이미 쓰는 닉네임이에요. 다른 이름을 적어 주세요.");
+ nick=v;keep();$("modal").hidden=true;render()};
 $("rename").onclick=ask;
+let armTimer;
 $("end").onclick=async()=>{
  const b=$("end");
  if(!host)return;
- if(!b.dataset.armed){b.dataset.armed=1;b.textContent="한 번 더 누르면 끝나요";setTimeout(()=>{delete b.dataset.armed;b.textContent="이야기 끝내기"},3000);return}
+ if(!b.dataset.armed){b.dataset.armed=1;b.textContent="한 번 더 누르면 끝나요";clearTimeout(armTimer);armTimer=setTimeout(()=>{delete b.dataset.armed;b.textContent="이야기 끝내기"},3000);return}
  delete b.dataset.armed;b.textContent="이야기 끝내기";
  const s={...state,done:true};
  archive(s);
@@ -353,11 +362,12 @@ $("form").onsubmit=async e=>{
  e.preventDefault();
  const text=$("text").value.trim(),name=nick||"익명";
  if(!nick)return ask();
- if(sending||!text||!active()||(db&&turnPid!==pid))return;
+ if(sending||!text||!active())return;
+ if(db&&turnPid!==pid)return toast("아직 내 차례가 아니에요.");
  sending=true;
  const l={s:state.id,pid,uid,name,text,t:Date.now()};
  $("send").disabled=true;
- try{if(db)await db.doc("lines/"+rid()).set(l);else{lines.push(l);render()}$("text").value="";if(db){const order=order_();give(after(order,state.turn)||order[0])}if(db)$("msg").textContent=""}catch(err){fail()}
+ try{if(db)await db.doc("lines/"+rid()).set(l);else{lines.push(l);render()}$("text").value="";if(db){const order=order_();give(after(order,curTurn())||order[0])}if(db)$("msg").textContent=""}catch(err){fail()}
  sending=false;turns();
 };
 function local(){db=null;ready=true;host=true;$("msg").textContent="지금은 공유 저장이 안 돼요. 이 기기에서 돌아가며 쓸 수 있고, 새로고침하면 사라져요.";render()}
@@ -366,7 +376,7 @@ let ROOM="";
 const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)));
 const hex=u=>[...u].map(x=>x.toString(16).padStart(2,"0")).join("");
 const str=v=>typeof v==="string";
-const valid={state:d=>str(d.id)&&str(d.opener),lines:d=>str(d.s)&&str(d.name)&&str(d.text)&&+d.t>0,chat:d=>str(d.name)&&str(d.text)&&+d.t>0,players:d=>str(d.s)&&str(d.name)&&+d.t>0,stories:d=>str(d.opener)&&+d.t>0};
+const valid={state:d=>str(d.id)&&str(d.opener),lines:d=>str(d.s)&&str(d.name)&&str(d.text)&&+d.t>0,chat:d=>str(d.name)&&str(d.text)&&+d.t>0,players:d=>str(d.s)&&str(d.name)&&+d.t>0,turn:d=>str(d.s)&&str(d.pid)&&str(d.name)&&+d.at>0,stories:d=>str(d.opener)&&+d.t>0};
  const KEY=sha("key:"+SECRET).then(k=>crypto.subtle.importKey("raw",k,"AES-GCM",false,["encrypt","decrypt"]));
 const enc=new TextEncoder(),dec=new TextDecoder();
 async function seal(path,v){const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(path)},await KEY,enc.encode(JSON.stringify(v))));return btoa(String.fromCharCode(...iv,...c))}
@@ -378,12 +388,12 @@ async function connect(){
  const client=mqtt.connect("wss://broker.emqx.io:8084/mqtt",{keepalive:30,will:{topic:ROOM+"players/"+pid,payload:will,qos:0,retain:false}});
  const snap=p=>p.includes("/")?{exists:store.has(p),data:()=>store.get(p)}:{docs:[...store].filter(([k])=>k.startsWith(p+"/")).map(([k,v])=>({id:k.slice(p.length+1),data:()=>v}))};
  const emit=p=>{if(loaded&&subs.has(p))subs.get(p)(snap(p))};
- client.on("connect",()=>{$("msg").textContent=loaded?"":"연결 중…";client.subscribe(ROOM+"#",{qos:1},()=>setTimeout(()=>{loaded=true;$("msg").textContent="";subs.forEach((f,p)=>emit(p))},1500))});
+ client.on("connect",()=>{$("msg").textContent=loaded?"":"연결 중…";client.subscribe(ROOM+"#",{qos:1},()=>setTimeout(()=>{loaded=true;$("msg").textContent="";subs.forEach((f,p)=>emit(p));beat()},1500))});
  client.on("offline",()=>{$("msg").textContent="연결이 끊겼어요. 다시 연결하는 중…"});
  client.on("message",(topic,payload,packet)=>{queue=queue.then(async()=>{
   const path=topic.slice(ROOM.length),col=path.split("/")[0];let d;
   try{d=await unseal(path,payload.toString())}catch(e){return}
-  if(!d||!valid[path==="game/state"?"state":col]?.(d))return;
+  if(!d||!valid[path==="game/state"?"state":path==="game/turn"?"turn":col]?.(d))return;
   if(col==="players"&&!packet?.retain){
    const id=path.slice(8);
    if(d.bye){heard.delete(id);if(!packet?.retain){emit(col);return}}
@@ -405,6 +415,7 @@ async function boot(){
  db=await connect();
  const err=()=>{};
  db.doc("game/state").onSnapshot(s=>{ready=true;state=s.exists?s.data():null;render()},err);
+ db.doc("game/turn").onSnapshot(s=>{turnDoc=s.exists?s.data():null;turns()},err);
  db.collection("players").onSnapshot(q=>{if(!settled)settled=Date.now()+3000;players=q.docs.map(d=>({id:d.id,...d.data()}));render()},err);
  db.collection("chat").onSnapshot(q=>{talk=q.docs.map(d=>d.data());renderTalk()},err);
  db.collection("stories").onSnapshot(q=>{stories=q.docs.map(d=>({id:d.id,...d.data()}));renderPast()},err);
