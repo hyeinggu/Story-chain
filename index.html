@@ -248,18 +248,29 @@ function render(){
  const key=state.id+":"+box.childElementCount;
  if(key!==shown){shown=key;$("view").scrollTop=$("view").scrollHeight}
 }
+const heard=new Map(),LIVE=70000;
+const online=p=>p.id===pid?!!nick:Date.now()-(heard.get(p.id)||0)<LIVE;
+async function beat(){
+ if(!db||!ready||!players||!nick)return;
+ const me=players.find(p=>p.id===pid),v={s:state?.id||"",name:nick,t:me?.t||Date.now()};
+ try{await db.doc("players/"+pid).set(v);await db.prepareBye("players/"+pid,{...v,bye:true})}catch(e){}
+}
+setInterval(()=>{beat();if(db&&players)turns()},10000);
+addEventListener("pagehide",()=>db?.bye());
+addEventListener("pageshow",e=>{if(e.persisted)beat()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)beat()});
 async function join(){
  if(!db||!ready||!players||!nick||joining)return;
  const sid=state?.id||"";
  const me=players.find(p=>p.id===pid);
- if(me&&me.s===sid&&me.name===nick)return;
+ if(me&&!me.bye&&me.s===sid&&me.name===nick)return;
  joining=true;let ok=false;
- try{await db.doc("players/"+pid).set({s:sid,name:nick,t:me&&me.s===sid?me.t:Date.now()});ok=true}catch(e){fail()}
+ try{await db.doc("players/"+pid).set({s:sid,name:nick,t:me?.t||Date.now()});await db.prepareBye("players/"+pid,{s:sid,name:nick,t:me?.t||Date.now(),bye:true});ok=true}catch(e){fail()}
  joining=false;if(ok)join();
 }
 function turns(){
  const on=!!(db&&active());
- const order=db&&players?players.filter(p=>p.s===(state?.id||"")).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
+ const order=db&&players?players.filter(online).sort((a,b)=>a.t-b.t||a.id.localeCompare(b.id)):[];
  $("people").hidden=!order.length;
  $("people").textContent=""+order.length+"명";
  $("count").textContent="참여 "+order.length+"명";
@@ -268,8 +279,10 @@ function turns(){
  order.forEach(p=>{const d=document.createElement("div");d.className="person";d.textContent=p.name+(p.id===pid?" (나)":"");$("roster").append(d)});
  if(!order.length)$("roster").textContent="아직 참여자가 없어요.";
  const mine=lines.filter(l=>l.s===state?.id).sort((a,b)=>a.t-b.t);
- const i=order.findIndex(p=>p.id===mine.at(-1)?.pid);
- const cur=on&&order.length?order[(i+1)%order.length]:null;
+  const last=players?.find(p=>p.id===mine.at(-1)?.pid);
+ const after=last?order.findIndex(p=>p.t>last.t||(p.t===last.t&&p.id.localeCompare(last.id)>0)):0;
+ const at=after<0?0:after;
+ const cur=on&&order.length?order[at%order.length]:null;
  turnPid=cur?cur.id:"";
  $("turn").hidden=!cur;
  if(cur)$("turn").textContent=cur.id===pid?"내 차례예요!":"지금은 "+cur.name+" 님 차례";
@@ -330,29 +343,38 @@ const valid={state:d=>str(d.id)&&str(d.opener),lines:d=>str(d.s)&&str(d.name)&&s
 const enc=new TextEncoder(),dec=new TextDecoder();
 async function seal(path,v){const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(path)},await KEY,enc.encode(JSON.stringify(v))));return btoa(String.fromCharCode(...iv,...c))}
 async function unseal(path,s){const u=Uint8Array.from(atob(s),x=>x.charCodeAt(0));return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12),additionalData:enc.encode(path)},await KEY,u.slice(12))))}
-function connect(){
+async function connect(){
  let queue=Promise.resolve();
  const store=new Map(),subs=new Map();let loaded=false;
- const client=mqtt.connect("wss://broker.emqx.io:8084/mqtt");
+ const will=await seal("players/"+pid,{s:"",name:"-",t:1,bye:true});
+ const client=mqtt.connect("wss://broker.emqx.io:8084/mqtt",{keepalive:30,will:{topic:ROOM+"players/"+pid,payload:will,qos:0,retain:false}});
  const snap=p=>p.includes("/")?{exists:store.has(p),data:()=>store.get(p)}:{docs:[...store].filter(([k])=>k.startsWith(p+"/")).map(([k,v])=>({id:k.slice(p.length+1),data:()=>v}))};
  const emit=p=>{if(loaded&&subs.has(p))subs.get(p)(snap(p))};
  client.on("connect",()=>{$("msg").textContent=loaded?"":"연결 중…";client.subscribe(ROOM+"#",{qos:1},()=>setTimeout(()=>{loaded=true;$("msg").textContent="";subs.forEach((f,p)=>emit(p))},1500))});
  client.on("offline",()=>{$("msg").textContent="연결이 끊겼어요. 다시 연결하는 중…"});
- client.on("message",(topic,payload)=>{queue=queue.then(async()=>{
+ client.on("message",(topic,payload,packet)=>{queue=queue.then(async()=>{
   const path=topic.slice(ROOM.length),col=path.split("/")[0];let d;
   try{d=await unseal(path,payload.toString())}catch(e){return}
   if(!d||!valid[path==="game/state"?"state":col]?.(d))return;
+  if(col==="players"&&!packet?.retain){
+   const id=path.slice(8);
+   if(d.bye){heard.delete(id);if(!packet?.retain){emit(col);return}}
+   else{const fresh=id!==pid&&!heard.has(id);heard.set(id,Date.now());if(fresh)setTimeout(beat,0)}
+  }
   store.set(path,d);emit(path);emit(col);
  }).catch(()=>{})});
  const ref=p=>({onSnapshot:f=>{subs.set(p,f);emit(p)},set:async v=>{const body=await seal(p,v);return new Promise((ok,no)=>{if(!client.connected)return no(new Error("offline"));client.publish(ROOM+p,body,{qos:1,retain:true},e=>{if(e)return no(e);store.set(p,v);emit(p);emit(p.split("/")[0]);ok()})})}});
- return {doc:ref,collection:ref};
+ let farewell=null;
+ return {doc:ref,collection:ref,
+  prepareBye:async(p,v)=>{farewell=[ROOM+p,await seal(p,v)]},
+  bye:()=>{if(farewell&&client.connected)client.publish(farewell[0],farewell[1],{qos:0,retain:true})}};
 }
 async function boot(){
  if(!SECRET){$("msg").textContent="초대 링크 전체를 복사해서 들어와 주세요.";return}
  ROOM="iesseugi/"+hex(await sha("room:"+SECRET)).slice(0,24)+"/";
  host=hex(await sha(q.get("h")||""))===HOSTHASH;
  if(!window.mqtt){$("msg").textContent="연결 도구를 불러오지 못했어요. 새로고침해 주세요.";return}
- db=connect();
+ db=await connect();
  const err=()=>{};
  db.doc("game/state").onSnapshot(s=>{ready=true;state=s.exists?s.data():null;render()},err);
  db.collection("players").onSnapshot(q=>{players=q.docs.map(d=>({id:d.id,...d.data()}));render()},err);
